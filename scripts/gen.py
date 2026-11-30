@@ -1,5 +1,7 @@
 """
-Generates the art-deco / occult-noir SVGs used by the profile README.
+Generates the black & white pixel-art SVGs used by the profile README
+(styled after the Gen-5 handheld RPG menus: split black/white screens,
+pixel font, dialogue boxes).
 
     python scripts/gen.py                # placeholder stats (no network)
     GH_TOKEN=xxx python scripts/gen.py   # live stats from the GitHub GraphQL API
@@ -8,139 +10,185 @@ Edit CONFIG below to change text and links.
 """
 import datetime as dt
 import json
-import math
 import os
 import pathlib
 import urllib.request
-from xml.sax.saxutils import escape
 
 # ----------------------------------------------------------------- CONFIG
 CONFIG = {
     "user": "Kishore-suthersingh",
     "name": "KISHORE N",
-    "role": "COMPUTER VISION  ·  MACHINE LEARNING",
-    "motto": "“Devoted to every pixel, loyal to every model.”",
-    "origin": "CHENNAI",
-    "class": "BLUE ONI",
+    "role": "COMPUTER VISION + ML ENGINEER",
+    "dialogue": "CHENNAI, INDIA  -  B.TECH CCE, AMRITA '27",
     "buttons": ["PORTFOLIO", "LINKEDIN", "EMAIL", "RESUME"],
-    "abilities": [
-        ("I", "CLAIRVOYANCE", "Object detection &", "segmentation", "YOLOv8 · OpenCV", "eye"),
-        ("II", "DREAMWEAVER", "Conjures images from", "noise & prompts", "SDXL · LoRA · ControlNet", "spiral"),
-        ("III", "MORNING STAR", "Swings CNN/RNN at", "raw brainwaves", "EEG · CNN · RNN", "flail"),
-        ("ULT", "ONI AWAKENING", "Full-stack mode: ships", "any model as a live API", "FastAPI · React", "horn"),
-    ],
-    "cases": [
+    "projects": [
         {
             "slug": "image-gen",
-            "no": "001",
-            "title": ["DOMAIN IMAGE", "GENERATION PIPELINE"],
-            "desc": ["Stable Diffusion + ControlNet with LoRA", "fine-tuning, CLIP quality gate, FastAPI."],
-            "tags": ["SDXL", "LoRA", "CLIP"],
+            "title": "IMAGE GENERATION",
+            "desc": ["STABLE DIFFUSION + CONTROLNET WITH", "LORA FINE-TUNING AND A CLIP", "QUALITY CHECK, SERVED VIA FASTAPI."],
+            "tags": ["SDXL", "LORA", "CLIP"],
         },
         {
             "slug": "synthetic-data",
-            "no": "002",
-            "title": ["MULTI-MODAL", "SYNTHETIC DATA"],
-            "desc": ["Tabular, signal & image data generated", "from plain-language prompts."],
-            "tags": ["CTGAN", "React", "FastAPI"],
+            "title": "SYNTHETIC DATA",
+            "desc": ["GENERATES TABULAR, SIGNAL AND", "IMAGE DATA FROM PLAIN-LANGUAGE", "PROMPTS."],
+            "tags": ["CTGAN", "REACT", "FASTAPI"],
         },
         {
             "slug": "eeg-bci",
-            "no": "003",
-            "title": ["EEG BRAIN-COMPUTER", "INTERFACE"],
-            "desc": ["CNN/RNN brainwave classifier driving", "real-time motor control."],
-            "tags": ["PyTorch", "EEG", "CNN"],
+            "title": "EEG BRAIN INTERFACE",
+            "desc": ["CNN/RNN MODELS THAT CLASSIFY", "BRAINWAVES FOR REAL-TIME", "MOTOR CONTROL."],
+            "tags": ["PYTORCH", "EEG", "CNN"],
         },
         {
-            "slug": "commendations",
-            "no": "★",
-            "title": ["COMMENDATIONS"],
-            "desc": ["1st — Cognisence Coding Competition", "5th — Coders of the BlackPearl", "Smart India Hackathon — Pre-Final"],
+            "slug": "achievements",
+            "title": "ACHIEVEMENTS",
+            "desc": ["1ST - COGNISENCE CODING CONTEST", "5TH - CODERS OF THE BLACKPEARL", "SIH - PRE-FINAL QUALIFIER"],
             "tags": [],
         },
     ],
 }
 
-# Blue oni maid: night navy, ice blue, white lace, oni pink
-# (names kept from the earlier palette so the drawing code stays the same)
-INK, PANEL, PANEL2 = "#090d1c", "#10172c", "#17213d"
-BRASS, BRASS_HI, BRASS_LO = "#8ec5f2", "#e3f2ff", "#34507e"
-PARCH, DIM, BLOOD, TEAL = "#f1f6ff", "#8496ba", "#ec5f8a", "#b6a4ee"
-SERIF = "Georgia,'Times New Roman',serif"
+# Monochrome palette
+K, W = "#101010", "#f8f8f8"
+G1, G2, G3, G4 = "#d8d8d8", "#a0a0a0", "#585858", "#2a2a2a"
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 
+# ------------------------------------------------------------- PIXEL FONT
+_F = {
+    "A": ".###.|#...#|#...#|#####|#...#|#...#|#...#",
+    "B": "####.|#...#|#...#|####.|#...#|#...#|####.",
+    "C": ".###.|#...#|#....|#....|#....|#...#|.###.",
+    "D": "####.|#...#|#...#|#...#|#...#|#...#|####.",
+    "E": "#####|#....|#....|####.|#....|#....|#####",
+    "F": "#####|#....|#....|####.|#....|#....|#....",
+    "G": ".###.|#...#|#....|#.###|#...#|#...#|.####",
+    "H": "#...#|#...#|#...#|#####|#...#|#...#|#...#",
+    "I": ".###.|..#..|..#..|..#..|..#..|..#..|.###.",
+    "J": "..###|...#.|...#.|...#.|...#.|#..#.|.##..",
+    "K": "#...#|#..#.|#.#..|##...|#.#..|#..#.|#...#",
+    "L": "#....|#....|#....|#....|#....|#....|#####",
+    "M": "#...#|##.##|#.#.#|#.#.#|#...#|#...#|#...#",
+    "N": "#...#|#...#|##..#|#.#.#|#..##|#...#|#...#",
+    "O": ".###.|#...#|#...#|#...#|#...#|#...#|.###.",
+    "P": "####.|#...#|#...#|####.|#....|#....|#....",
+    "Q": ".###.|#...#|#...#|#...#|#.#.#|#..#.|.##.#",
+    "R": "####.|#...#|#...#|####.|#.#..|#..#.|#...#",
+    "S": ".####|#....|#....|.###.|....#|....#|####.",
+    "T": "#####|..#..|..#..|..#..|..#..|..#..|..#..",
+    "U": "#...#|#...#|#...#|#...#|#...#|#...#|.###.",
+    "V": "#...#|#...#|#...#|#...#|#...#|.#.#.|..#..",
+    "W": "#...#|#...#|#...#|#.#.#|#.#.#|#.#.#|.#.#.",
+    "X": "#...#|#...#|.#.#.|..#..|.#.#.|#...#|#...#",
+    "Y": "#...#|#...#|.#.#.|..#..|..#..|..#..|..#..",
+    "Z": "#####|....#|...#.|..#..|.#...|#....|#####",
+    "0": ".###.|#...#|#..##|#.#.#|##..#|#...#|.###.",
+    "1": "..#..|.##..|..#..|..#..|..#..|..#..|.###.",
+    "2": ".###.|#...#|....#|...#.|..#..|.#...|#####",
+    "3": "#####|...#.|..#..|...#.|....#|#...#|.###.",
+    "4": "...#.|..##.|.#.#.|#..#.|#####|...#.|...#.",
+    "5": "#####|#....|####.|....#|....#|#...#|.###.",
+    "6": "..##.|.#...|#....|####.|#...#|#...#|.###.",
+    "7": "#####|....#|...#.|..#..|.#...|.#...|.#...",
+    "8": ".###.|#...#|#...#|.###.|#...#|#...#|.###.",
+    "9": ".###.|#...#|#...#|.####|....#|...#.|.##..",
+    " ": ".....|.....|.....|.....|.....|.....|.....",
+    "-": ".....|.....|.....|.###.|.....|.....|.....",
+    "/": "....#|....#|...#.|..#..|.#...|#....|#....",
+    ".": ".....|.....|.....|.....|.....|.##..|.##..",
+    ",": ".....|.....|.....|.....|.##..|..#..|.#...",
+    ":": ".....|.##..|.##..|.....|.##..|.##..|.....",
+    "!": "..#..|..#..|..#..|..#..|..#..|.....|..#..",
+    "'": "..#..|..#..|.#...|.....|.....|.....|.....",
+    "+": ".....|..#..|..#..|#####|..#..|..#..|.....",
+    "%": "##...|##..#|...#.|..#..|.#...|#..##|...##",
+    "&": ".##..|#..#.|#.#..|.#...|#.#.#|#..#.|.##.#",
+    "(": "...#.|..#..|.#...|.#...|.#...|..#..|...#.",
+    ")": ".#...|..#..|...#.|...#.|...#.|..#..|.#...",
+    "#": ".#.#.|.#.#.|#####|.#.#.|#####|.#.#.|.#.#.",
+    "*": ".....|#.#.#|.###.|#####|.###.|#.#.#|.....",
+}
+FONT = {k: v.split("|") for k, v in _F.items()}
 
-# ---------------------------------------------------------------- HELPERS
-def t(s, x, y, size, fill=PARCH, anchor="start", spacing=0, weight="normal", style="normal", extra=""):
+
+def text_width(s, scale):
+    return max(0, len(s) * 6 * scale - scale)
+
+
+def bitmap_path(rows, x0, y0, scale):
+    d = []
+    for r, row in enumerate(rows):
+        c = 0
+        while c < len(row):
+            if row[c] == "#":
+                start = c
+                while c < len(row) and row[c] == "#":
+                    c += 1
+                w = (c - start) * scale
+                d.append(f"M{x0 + start * scale} {y0 + r * scale}h{w}v{scale}h-{w}z")
+            else:
+                c += 1
+    return "".join(d)
+
+
+def text_d(s, x, y, scale, anchor="start"):
+    s = s.upper()
+    if anchor == "middle":
+        x -= text_width(s, scale) // 2
+    elif anchor == "end":
+        x -= text_width(s, scale)
+    return "".join(bitmap_path(FONT.get(ch, FONT["*"]), x + i * 6 * scale, y, scale) for i, ch in enumerate(s))
+
+
+def text(s, x, y, scale, color, anchor="start", extra=""):
+    return f'<path fill="{color}" d="{text_d(s, x, y, scale, anchor)}"{extra}/>'
+
+
+# ------------------------------------------------------------- UI PIECES
+def box(x, y, w, h, dark=False, px=4):
+    """Dialogue/menu box: thick outline, notched corners, thin inner line."""
+    fill, edge, inner = (K, W, G3) if dark else (W, K, G2)
     return (
-        f'<text x="{x}" y="{y}" font-family="{SERIF}" font-size="{size}" fill="{fill}" '
-        f'text-anchor="{anchor}" letter-spacing="{spacing}" font-weight="{weight}" font-style="{style}"{extra}>'
-        f"{escape(s)}</text>"
+        f'<rect x="{x + px}" y="{y}" width="{w - 2 * px}" height="{h}" fill="{edge}"/>'
+        f'<rect x="{x}" y="{y + px}" width="{w}" height="{h - 2 * px}" fill="{edge}"/>'
+        f'<rect x="{x + px}" y="{y + px}" width="{w - 2 * px}" height="{h - 2 * px}" fill="{fill}"/>'
+        f'<rect x="{x + 2 * px}" y="{y + 2 * px}" width="{w - 4 * px}" height="{h - 4 * px}" fill="none" stroke="{inner}" stroke-width="2"/>'
     )
 
 
-def deco_frame(w, h, inset=10, step=14, stroke=BRASS, fill=PANEL):
-    """Double-lined frame with stepped (art-deco) corners."""
-    def stepped(i, s):
-        x0, y0, x1, y1 = i, i, w - i, h - i
-        return (
-            f"M{x0 + s} {y0}H{x1 - s}V{y0 + s / 2}H{x1 - s / 2}V{y0 + s}H{x1}"
-            f"V{y1 - s}H{x1 - s / 2}V{y1 - s / 2}H{x1 - s}V{y1}"
-            f"H{x0 + s}V{y1 - s / 2}H{x0 + s / 2}V{y1 - s}H{x0}"
-            f"V{y0 + s}H{x0 + s / 2}V{y0 + s / 2}H{x0 + s}Z"
-        )
-    return (
-        f'<rect width="{w}" height="{h}" fill="{INK}"/>'
-        f'<path d="{stepped(inset, step)}" fill="{fill}" stroke="{stroke}" stroke-width="2"/>'
-        f'<path d="{stepped(inset + 7, step)}" fill="none" stroke="{BRASS_LO}" stroke-width="1"/>'
-    )
+def tab(label, x, y, dark=True):
+    w = text_width(label, 2) + 28
+    fill, fg = (K, W) if dark else (W, K)
+    return f'<rect x="{x}" y="{y}" width="{w}" height="26" fill="{fill}" stroke="{K}" stroke-width="3"/>' + text(label, x + 14, y + 6, 2, fg)
 
 
-def diamond(cx, cy, r, fill=BRASS):
-    return f'<path d="M{cx} {cy - r}L{cx + r} {cy}L{cx} {cy + r}L{cx - r} {cy}Z" fill="{fill}"/>'
+def cursor(x, y, color=K, blink=True):
+    """Small down-pointing triangle, like the 'next' marker in a text box."""
+    tri = f'<path fill="{color}" d="M{x} {y}h16v4h-16zM{x + 4} {y + 4}h8v4h-8zM{x + 6} {y + 8}h4v4h-4z"/>'
+    if not blink:
+        return tri
+    return f'<g>{tri}<animate attributeName="opacity" values="1;1;0;0" dur="1s" repeatCount="indefinite"/></g>'
 
 
-def rule(cx, y, half, gap=14):
-    """Horizontal ornament: line ◆ line."""
-    return (
-        f'<path d="M{cx - half} {y}H{cx - gap}M{cx + gap} {y}H{cx + half}" stroke="{BRASS}" stroke-width="1.5"/>'
-        + diamond(cx, y, 6) + diamond(cx - half, y, 3) + diamond(cx + half, y, 3)
-    )
+def arrow_right(x, y, color=K):
+    return f'<path fill="{color}" d="M{x} {y}h4v16h-4zM{x + 4} {y + 2}h4v12h-4zM{x + 8} {y + 4}h4v8h-4zM{x + 12} {y + 6}h4v4h-4z"/>'
 
 
-def sunburst(cx, cy, r, rays=36, color=BRASS, opacity=0.07):
-    out = []
-    for i in range(rays):
-        if i % 2:
-            continue
-        a0 = math.pi * i / rays
-        a1 = math.pi * (i + 1) / rays
-        p0 = (cx + r * math.cos(a0 + math.pi), cy + r * math.sin(a0 + math.pi))
-        p1 = (cx + r * math.cos(a1 + math.pi), cy + r * math.sin(a1 + math.pi))
-        out.append(f"M{cx} {cy}L{p0[0]:.1f} {p0[1]:.1f}L{p1[0]:.1f} {p1[1]:.1f}Z")
-    return f'<path d="{"".join(out)}" fill="{color}" opacity="{opacity}"/>'
-
-
-def gold_gradient(gid, animate=False):
-    anim = (
-        '<animate attributeName="x1" values="-1;1" dur="6s" repeatCount="indefinite"/>'
-        '<animate attributeName="x2" values="0;2" dur="6s" repeatCount="indefinite"/>'
-        if animate else ""
-    )
-    return (
-        f'<linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="0">{anim}'
-        f'<stop offset="0" stop-color="{BRASS}"/><stop offset=".45" stop-color="{BRASS}"/>'
-        f'<stop offset=".5" stop-color="{BRASS_HI}"/><stop offset=".55" stop-color="{BRASS}"/>'
-        f'<stop offset="1" stop-color="{BRASS}"/></linearGradient>'
-    )
+def dither(x, y, w, h, color, step=8, opacity=0.25):
+    d = []
+    for yy in range(y, y + h, step):
+        off = (step // 2) if ((yy - y) // step) % 2 else 0
+        for xx in range(x + off, x + w, step):
+            d.append(f"M{xx} {yy}h2v2h-2z")
+    return f'<path fill="{color}" opacity="{opacity}" d="{"".join(d)}"/>'
 
 
 def svg(w, h, body, title, defs=""):
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
-        f'role="img" aria-label="{escape(title)}"><title>{escape(title)}</title>'
+        f'shape-rendering="crispEdges" role="img" aria-label="{title}"><title>{title}</title>'
         f"<defs>{defs}</defs>{body}</svg>\n"
     )
 
@@ -150,17 +198,6 @@ def write(name, content):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     print("wrote", path.relative_to(ROOT))
-
-
-def roman(n):
-    vals = [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"),
-            (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
-    out = ""
-    for v, s in vals:
-        while n >= v:
-            out += s
-            n -= v
-    return out
 
 
 # ------------------------------------------------------------------ STATS
@@ -227,275 +264,111 @@ def fetch_stats(user, token):
 
 PLACEHOLDER = {
     "year": 0, "current": 0, "longest": 0, "repos": 0, "stars": 0,
-    "langs": [("Python", 0.62), ("JavaScript", 0.18), ("Jupyter Notebook", 0.12), ("C++", 0.05), ("CSS", 0.03)],
+    "langs": [("PYTHON", 0.62), ("JAVASCRIPT", 0.18), ("JUPYTER NOTEBOOK", 0.12), ("C++", 0.05), ("CSS", 0.03)],
 }
-
-
-# ----------------------------------------------------------------- MOTIFS
-def lace(x0, x1, y, r=9, down=True, color=PARCH, opacity=0.55):
-    """A strip of maid-apron lace: scallops with eyelet holes."""
-    d, holes = [], []
-    n = int((x1 - x0) // (2 * r))
-    sweep = 0 if down else 1
-    for i in range(n):
-        a = x0 + i * 2 * r
-        d.append(f"M{a} {y}A{r} {r} 0 0 {sweep} {a + 2 * r} {y}")
-        hy = y + (r * 0.45 if down else -r * 0.45)
-        holes.append(f'<circle cx="{a + r}" cy="{hy:.1f}" r="1.6"/>')
-    band = y - 3 if down else y + 3
-    return (
-        f'<g opacity="{opacity}"><path d="M{x0} {band}H{x0 + n * 2 * r}" stroke="{color}" stroke-width="1"/>'
-        f'<path d="{"".join(d)}" fill="none" stroke="{color}" stroke-width="1.4"/>'
-        f'<g fill="{color}">{"".join(holes)}</g></g>'
-    )
-
-
-def spiked_ball(cx, cy, r, color=BRASS):
-    spikes = []
-    for k in range(10):
-        a = 2 * math.pi * k / 10
-        p = lambda ang, rad: f"{cx + rad * math.cos(ang):.1f} {cy + rad * math.sin(ang):.1f}"
-        spikes.append(f"M{p(a - 0.25, r - 1)}L{p(a, r + 9)}L{p(a + 0.25, r - 1)}Z")
-    return (
-        f'<path d="{"".join(spikes)}" fill="{color}"/>'
-        f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="{PANEL2}" stroke="{color}" stroke-width="2"/>'
-        f'<circle cx="{cx - r / 3:.1f}" cy="{cy - r / 3:.1f}" r="{r / 4:.1f}" fill="{BRASS_HI}" opacity=".5"/>'
-    )
-
-
-def flail(cx, top, length=150, swing=7, dur=4.5, delay=0):
-    """Morning-star on a chain, gently swinging from its anchor."""
-    links = []
-    for k in range(int(length // 12)):
-        y = top + 8 + k * 12
-        rx, ry = (2.5, 6) if k % 2 == 0 else (5, 6)
-        links.append(f'<ellipse cx="{cx}" cy="{y}" rx="{rx}" ry="{ry}" fill="none" stroke="{BRASS_LO}" stroke-width="1.6"/>')
-    return (
-        f'<g><circle cx="{cx}" cy="{top}" r="4" fill="{BRASS}"/>{"".join(links)}'
-        + spiked_ball(cx, top + length + 16, 15)
-        + f'<animateTransform attributeName="transform" type="rotate" values="{-swing} {cx} {top};{swing} {cx} {top};{-swing} {cx} {top}" '
-        f'dur="{dur}s" begin="{delay}s" repeatCount="indefinite" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1"/></g>'
-    )
-
-
-def horn(cx, base, height=40, color=BLOOD, glow=True):
-    """A single oni horn, curving slightly, with a pulsing glow."""
-    w = height * 0.32
-    d = (f"M{cx - w} {base}Q{cx - w * 0.6} {base - height * 0.6} {cx + w * 0.35} {base - height}"
-         f"Q{cx + w * 0.2} {base - height * 0.45} {cx + w} {base}Z")
-    g = (f'<path d="{d}" fill="{color}" opacity=".35" transform="translate(0 0)" filter="url(#bloom)">'
-         '<animate attributeName="opacity" values=".15;.6;.15" dur="2.4s" repeatCount="indefinite"/></path>') if glow else ""
-    return g + f'<path d="{d}" fill="{color}"/><path d="M{cx - w * 0.3} {base - 4}Q{cx} {base - height * 0.5} {cx + w * 0.3} {base - height * 0.85}" stroke="#fff" stroke-opacity=".45" stroke-width="1.5" fill="none"/>'
-
-
-def hairclip(cx, cy, s=1.0, color=PARCH):
-    """X-shaped hair clip with a tiny flower in the middle."""
-    a = 16 * s
-    bar = f'stroke="{color}" stroke-width="{4 * s:.1f}" stroke-linecap="round"'
-    petals = "".join(
-        f'<circle cx="{cx + 5 * s * math.cos(k * math.pi / 2 + math.pi / 4):.1f}" cy="{cy + 5 * s * math.sin(k * math.pi / 2 + math.pi / 4):.1f}" r="{3.6 * s:.1f}" fill="{BRASS}"/>'
-        for k in range(4)
-    )
-    return (f'<path d="M{cx - a} {cy - a}L{cx + a} {cy + a}M{cx + a} {cy - a}L{cx - a} {cy + a}" {bar}/>'
-            f"{petals}<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{2.6 * s:.1f}\" fill=\"{BRASS_HI}\"/>")
-
-
-def snow(w, h, n=28, seed=7):
-    out = []
-    for i in range(n):
-        x = (i * 131 + seed * 17) % (w - 60) + 30
-        r = 1.2 + (i % 3) * 0.7
-        dur = 9 + (i % 5) * 2
-        out.append(
-            f'<circle cx="{x}" cy="-6" r="{r}" fill="{BRASS_HI}" opacity=".0">'
-            f'<animate attributeName="cy" values="-6;{h + 6}" dur="{dur}s" begin="-{i * 0.7:.1f}s" repeatCount="indefinite"/>'
-            f'<animate attributeName="opacity" values="0;.8;.8;0" dur="{dur}s" begin="-{i * 0.7:.1f}s" repeatCount="indefinite"/></circle>'
-        )
-    return "".join(out)
-
-
-BLOOM = '<filter id="bloom" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="5"/></filter>'
 
 
 # ---------------------------------------------------------------- DRAWING
 def draw_header():
-    w, h = 1000, 340
-    defs = gold_gradient("gold", animate=True) + (
-        f'<radialGradient id="glow" cx=".5" cy="1" r=".8"><stop offset="0" stop-color="{BLOOD}" stop-opacity=".35"/>'
-        f'<stop offset="1" stop-color="{INK}" stop-opacity="0"/></radialGradient>'
-    ) + BLOOM
-    b = [deco_frame(w, h, fill=PANEL)]
-    b.append(f'<rect x="18" y="18" width="{w - 36}" height="{h - 36}" fill="url(#glow)"/>')
-    b.append(sunburst(w / 2, h - 18, 620, opacity=0.05))
-    b.append(snow(w, h))
-    # lace trim, top and bottom
-    b.append(lace(30, w - 30, 26, down=True))
-    b.append(lace(30, w - 30, h - 26, down=False))
-    # crest: oni horn rising from the hair clip
-    b.append(horn(w / 2, 62, 34))
-    b.append(hairclip(w / 2, 74, 0.8))
-    # morning-star flails swinging on both sides
-    b.append(flail(85, 40, 150, delay=0))
-    b.append(flail(w - 85, 40, 150, delay=-2.2))
-    b.append(t("—  AT YOUR SERVICE  —", w / 2, 112, 15, DIM, "middle", 8))
-    b.append(t(CONFIG["name"], w / 2 + 2, 182, 78, "#000", "middle", 18, "bold", extra=' opacity=".6"'))
-    b.append(t(CONFIG["name"], w / 2, 180, 78, "url(#gold)", "middle", 18, "bold"))
-    b.append(rule(w / 2, 212, 260))
-    b.append(t(CONFIG["role"], w / 2, 250, 20, PARCH, "middle", 6))
-    b.append(t(CONFIG["motto"], w / 2, 288, 17, DIM, "middle", 1, style="italic"))
-    write("header.svg", svg(w, h, "".join(b), f"{CONFIG['name']} — {CONFIG['role']}", defs))
+    w, h = 1000, 320
+    # black left, white right, split on a slant
+    black = "0,0 560,0 440,230 0,230"
+    white = f"560,0 {w},0 {w},230 440,230"
+    defs = (
+        f'<clipPath id="onblack"><polygon points="{black}"/></clipPath>'
+        f'<clipPath id="onwhite"><polygon points="{white}"/></clipPath>'
+        '<clipPath id="type"><rect x="0" y="0" width="1000" height="320">'
+        '<animate attributeName="width" values="0;1000;1000" keyTimes="0;.35;1" dur="7s" begin="-4s" repeatCount="indefinite"/>'
+        "</rect></clipPath>"
+    )
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>', f'<polygon points="{black}" fill="{K}"/>']
+    b.append(f'<g clip-path="url(#onblack)">{dither(0, 0, w, 230, W, opacity=0.12)}</g>')
+    b.append(f'<g clip-path="url(#onwhite)">{dither(0, 0, w, 230, K, opacity=0.10)}</g>')
+    b.append(f'<path d="M560 0L440 230" stroke="{G2}" stroke-width="4"/>')
+
+    # name & role: white on the black side, black on the white side
+    for clip, col, shade in (("onblack", W, G3), ("onwhite", K, G1)):
+        b.append(f'<g clip-path="url(#{clip})">'
+                 + text(CONFIG["name"], w // 2 + 6, 56, 12, shade, "middle")
+                 + text(CONFIG["name"], w // 2, 50, 12, col, "middle")
+                 + text(CONFIG["role"], w // 2, 160, 3, col, "middle")
+                 + "</g>")
+
+    # dialogue box with typewriter text
+    b.append(box(24, 236, w - 48, 72))
+    b.append(f'<g clip-path="url(#type)">{text(CONFIG["dialogue"], 56, 262, 3, K)}</g>')
+    b.append(cursor(w - 72, 266))
+    write("header.svg", svg(w, h, "".join(b), f"{CONFIG['name']} - {CONFIG['role']}", defs))
 
 
 def draw_buttons():
-    w, h = 230, 62
+    w, h = 230, 64
     for label in CONFIG["buttons"]:
-        c = 12
-        plate = f"M{c} 2H{w - c}L{w - 2} {h / 2}L{w - c} {h - 2}H{c}L2 {h / 2}Z"
-        b = (
-            f'<path d="{plate}" fill="{PANEL}" stroke="{BRASS}" stroke-width="2"/>'
-            f'<path d="M{c + 6} 8H{w - c - 6}M{c + 6} {h - 8}H{w - c - 6}" stroke="{BRASS_LO}" stroke-width="1"/>'
-            + diamond(22, h / 2, 4) + diamond(w - 22, h / 2, 4)
-            + t(label, w / 2, h / 2 + 6, 17, BRASS_HI, "middle", 5)
-        )
-        write(f"btn-{label.lower()}.svg", svg(w, h, b, label))
+        body = (box(0, 0, w, h)
+                + arrow_right(24, h // 2 - 8)
+                + text(label, 52, (h - 21) // 2, 3, K))
+        write(f"btn-{label.lower()}.svg", svg(w, h, body, label))
 
 
 def draw_card(stats, live):
-    w, h = 1000, 360
-    defs = gold_gradient("gold2") + BLOOM
-    b = [deco_frame(w, h)]
-    b.append(lace(30, 290, 26, r=7, opacity=0.35))
+    w, h = 1000, 340
     year = dt.date.today().year
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
 
-    # --- emblem
-    cx, cy = 150, 150
-    b.append(sunburst(cx, cy + 60, 150, rays=28, opacity=0.08))
-    b.append(horn(cx + 34, cy - 60, 36))
-    b.append(f'<circle cx="{cx}" cy="{cy}" r="72" fill="{INK}" stroke="{BRASS}" stroke-width="2"/>')
-    b.append(f'<circle cx="{cx}" cy="{cy}" r="62" fill="none" stroke="{BRASS_LO}" stroke-width="1" stroke-dasharray="2 5"/>')
-    b.append(f'<g transform="rotate(45 {cx} {cy})"><rect x="{cx - 42}" y="{cy - 42}" width="84" height="84" fill="none" stroke="{BRASS_LO}"/></g>')
-    b.append(t(CONFIG["name"][0], cx, cy + 22, 64, "url(#gold2)", "middle", 0, "bold"))
-    b.append(hairclip(cx - 50, cy - 52, 0.8))
-    b.append(t(CONFIG["name"], cx, 262, 22, PARCH, "middle", 6, "bold"))
-    b.append(t(f"CLASS · {CONFIG['class']}", cx, 288, 12, BRASS, "middle", 4))
-    b.append(t(f"ORIGIN · {CONFIG['origin']}", cx, 308, 12, DIM, "middle", 4))
-
-    # --- attributes
-    x0 = 320
-    b.append(f'<path d="M{x0 - 25} 40V{h - 40}" stroke="{BRASS_LO}"/>')
-    b.append(t("ATTRIBUTES", x0, 58, 14, BRASS, spacing=5))
+    # stats box
+    b.append(box(0, 14, 470, h - 14))
+    b.append(tab("GITHUB STATS", 24, 0))
     rows = [
-        (f"DEEDS OF {roman(year)}", stats["year"], 1000),
-        ("CURRENT STREAK", stats["current"], 30),
-        ("LONGEST STREAK", stats["longest"], 100),
-        ("ARCHIVES", stats["repos"], 50),
-        ("RENOWN", stats["stars"], 100),
+        (f"CONTRIBUTIONS {year}", stats["year"]),
+        ("CURRENT STREAK", f"{stats['current']} DAYS"),
+        ("LONGEST STREAK", f"{stats['longest']} DAYS"),
+        ("PUBLIC REPOS", stats["repos"]),
+        ("STARS", stats["stars"]),
     ]
-    for i, (k, v, cap) in enumerate(rows):
-        y = 92 + i * 50
-        b.append(t(k, x0, y, 12, DIM, spacing=3))
-        b.append(t(str(v) if live else "—", x0 + 300, y, 18, PARCH, "end"))
-        b.append(f'<rect x="{x0}" y="{y + 10}" width="300" height="6" fill="{INK}" stroke="{BRASS_LO}" stroke-width=".5"/>')
-        frac = min(1, v / cap) if live else 0
-        b.append(f'<rect x="{x0}" y="{y + 10}" width="{max(2, 300 * frac):.0f}" height="6" fill="{BLOOD}"/>')
-        for k2 in range(1, 10):
-            b.append(f'<rect x="{x0 + k2 * 30}" y="{y + 10}" width="1" height="6" fill="{INK}"/>')
+    for i, (k, v) in enumerate(rows):
+        y = 56 + i * 52
+        b.append(text(k, 36, y, 2, G3))
+        b.append(text(str(v) if live else "---", 434, y - 4, 3, K, "end"))
+        b.append(f'<path d="M36 {y + 30}H434" stroke="{G1}" stroke-width="2" stroke-dasharray="4 4"/>')
 
-    # --- arsenal (languages)
-    x1 = 690
-    b.append(f'<path d="M{x1 - 25} 40V{h - 40}" stroke="{BRASS_LO}"/>')
-    b.append(t("ARSENAL", x1, 58, 14, BRASS, spacing=5))
+    # languages box
+    x0 = 500
+    b.append(box(x0, 14, 500, h - 14, dark=True))
+    b.append(tab("TOP LANGUAGES", x0 + 24, 0, dark=False))
     for i, (name, frac) in enumerate(stats["langs"]):
-        y = 92 + i * 50
-        b.append(diamond(x1 + 5, y - 5, 5, BRASS if i == 0 else BRASS_LO))
-        b.append(t(name, x1 + 20, y, 15, PARCH))
-        b.append(t(f"{round(frac * 100)}%", x1 + 270, y, 13, DIM, "end"))
-        b.append(f'<rect x="{x1 + 20}" y="{y + 10}" width="250" height="3" fill="{INK}"/>')
-        b.append(f'<rect x="{x1 + 20}" y="{y + 10}" width="{max(2, 250 * frac):.0f}" height="3" fill="{TEAL if i else BRASS}"/>')
+        y = 56 + i * 52
+        b.append(text(name[:18], x0 + 36, y, 2, W))
+        b.append(text(f"{round(frac * 100)}%", x0 + 464, y, 2, G2, "end"))
+        b.append(f'<rect x="{x0 + 36}" y="{y + 20}" width="428" height="12" fill="{G4}" stroke="{G3}" stroke-width="2"/>')
+        b.append(f'<rect x="{x0 + 38}" y="{y + 22}" width="{max(2, int(424 * frac))}" height="8" fill="{W}"/>')
 
-    stamp = f"LAST SIGHTED {dt.date.today():%d %b %Y}".upper() if live else "RUN THE WORKFLOW TO REVEAL"
-    b.append(t(stamp, w - 40, h - 26, 10, BRASS_LO, "end", 4))
-    title = f"Dossier: {stats['year']} contributions in {year}, {stats['current']}-day streak, top languages"
-    write("card.svg", svg(w, h, "".join(b), title, defs))
+    stamp = f"UPDATED {dt.date.today():%d %b %Y}".upper() if live else "STATS LOAD WHEN THE WORKFLOW RUNS"
+    b.append(text(stamp, 36, h - 34, 2, G2))
+    write("card.svg", svg(w, h, "".join(b), f"GitHub stats: {stats['year']} contributions in {year}, {stats['current']}-day streak, top languages"))
 
 
-def icon(kind, cx, cy):
-    s = f'stroke="{BRASS_HI}" stroke-width="2.5" fill="none" stroke-linecap="round"'
-    if kind == "eye":
-        return (f'<path d="M{cx - 24} {cy}Q{cx} {cy - 22} {cx + 24} {cy}Q{cx} {cy + 22} {cx - 24} {cy}Z" {s}/>'
-                f'<circle cx="{cx}" cy="{cy}" r="7" fill="{BRASS_HI}"/>')
-    if kind == "spiral":
-        pts = []
-        for i in range(60):
-            a = i * 0.32
-            r = 2 + i * 0.4
-            pts.append(f"{cx + r * math.cos(a):.1f},{cy + r * math.sin(a):.1f}")
-        return f'<polyline points="{" ".join(pts)}" {s}/>'
-    if kind == "wave":
-        return (f'<path d="M{cx - 26} {cy}H{cx - 14}L{cx - 8} {cy - 16}L{cx - 1} {cy + 18}L{cx + 6} {cy - 10}'
-                f'L{cx + 11} {cy}H{cx + 26}" {s}/>')
-    if kind == "flail":
-        return (f'<path d="M{cx - 22} {cy + 20}L{cx - 6} {cy + 4}" stroke="{BRASS_HI}" stroke-width="4" stroke-linecap="round"/>'
-                f'<path d="M{cx - 6} {cy + 4}Q{cx} {cy - 6} {cx + 4} {cy - 6}" {s} stroke-dasharray="3 3"/>'
-                + spiked_ball(cx + 8, cy - 8, 9, BRASS_HI))
-    if kind == "horn":
-        return horn(cx, cy + 22, 44, glow=False)
-    # gate
-    return (f'<path d="M{cx - 20} {cy + 20}V{cy - 6}Q{cx - 20} {cy - 22} {cx} {cy - 22}Q{cx + 20} {cy - 22} {cx + 20} {cy - 6}V{cy + 20}" {s}/>'
-            f'<path d="M{cx - 9} {cy + 20}V{cy - 2}Q{cx} {cy - 12} {cx + 9} {cy - 2}V{cy + 20}" {s} opacity=".6"/>')
-
-
-def draw_abilities():
-    w, h = 1000, 250
-    b = [deco_frame(w, h)]
-    slot = (w - 80) / 4
-    for i, (key, name, l1, l2, tech, kind) in enumerate(CONFIG["abilities"]):
-        cx = 40 + slot * i + slot / 2
-        ult = key == "ULT"
-        r = 44
-        hexagon = " ".join(f"{cx + r * math.cos(math.pi / 3 * k + math.pi / 6):.1f},{78 + r * math.sin(math.pi / 3 * k + math.pi / 6):.1f}" for k in range(6))
-        b.append(f'<polygon points="{hexagon}" fill="{INK}" stroke="{BLOOD if ult else BRASS}" stroke-width="{3 if ult else 2}"/>')
-        if ult:
-            b.append(f'<polygon points="{hexagon}" fill="none" stroke="{BLOOD}" stroke-width="2" opacity=".6">'
-                     f'<animate attributeName="opacity" values=".1;.8;.1" dur="2.5s" repeatCount="indefinite"/></polygon>')
-        b.append(icon(kind, cx, 78))
-        b.append(f'<rect x="{cx - 18}" y="114" width="36" height="18" fill="{BLOOD if ult else BRASS}"/>')
-        b.append(t(key, cx, 128, 12, INK, "middle", 1, "bold"))
-        b.append(t(name, cx, 160, 16, PARCH, "middle", 4, "bold"))
-        b.append(t(l1, cx, 182, 13, DIM, "middle"))
-        b.append(t(l2, cx, 198, 13, DIM, "middle"))
-        b.append(t(tech, cx, 222, 11, BRASS, "middle", 2))
-        if i:
-            b.append(f'<path d="M{40 + slot * i} 40V{h - 40}" stroke="{BRASS_LO}" stroke-dasharray="2 6"/>')
-    write("abilities.svg", svg(w, h, "".join(b), "Abilities: " + ", ".join(a[1] for a in CONFIG["abilities"])))
-
-
-def draw_cases():
-    w, h = 490, 250
-    for c in CONFIG["cases"]:
-        b = [deco_frame(w, h, step=12)]
-        b.append(t(f"ORDER № {c['no']}", 36, 50, 11, BRASS, spacing=5))
-        b.append(f'<path d="M36 62H{w - 36}" stroke="{BRASS_LO}"/>')
-        y = 96
-        for ln in c["title"]:
-            b.append(t(ln, 36, y, 22, PARCH, spacing=3, weight="bold"))
-            y += 28
-        y += 6
-        for ln in c["desc"]:
-            b.append(t(ln, 36, y, 14, DIM, style="italic"))
-            y += 20
-        x = 36
-        for tag in c["tags"]:
-            tw = len(tag) * 9 + 24
-            b.append(f'<rect x="{x}" y="{h - 62}" width="{tw}" height="24" fill="none" stroke="{BLOOD}" stroke-width="1.5"/>')
-            b.append(t(tag.upper(), x + tw / 2, h - 45, 11, BLOOD, "middle", 2, "bold"))
+def draw_projects():
+    w, h = 490, 230
+    for i, p in enumerate(CONFIG["projects"]):
+        dark = p["slug"] == "achievements"
+        fg, sub = (W, G2) if dark else (K, G3)
+        b = [box(0, 0, w, h, dark=dark)]
+        # title bar
+        b.append(f'<rect x="20" y="20" width="{w - 40}" height="40" fill="{W if dark else K}"/>')
+        b.append(text(p["title"], 34, 30, 3, K if dark else W))
+        y = 80
+        for ln in p["desc"]:
+            b.append(text(ln, 34, y, 2, sub))
+            y += 24
+        x = 34
+        for tag in p["tags"]:
+            tw = text_width(tag, 2) + 20
+            b.append(f'<rect x="{x}" y="{h - 58}" width="{tw}" height="28" fill="{W}" stroke="{K}" stroke-width="3"/>')
+            b.append(text(tag, x + 10, h - 51, 2, K))
             x += tw + 10
-        # wax-seal stamp
-        sx, sy = w - 66, 62
-        b.append(f'<g transform="rotate(-14 {sx} {sy})"><circle cx="{sx}" cy="{sy}" r="30" fill="none" stroke="{BLOOD}" stroke-width="2" opacity=".75"/>'
-                 f'<circle cx="{sx}" cy="{sy}" r="25" fill="none" stroke="{BLOOD}" stroke-width="1" opacity=".75"/>'
-                 + t("CLEARED" if c["tags"] else "HONOR", sx, sy + 3, 8, BLOOD, "middle", 0, "bold", extra=' opacity=".9"') + "</g>")
-        write(f"cases/{c['slug']}.svg", svg(w, h, "".join(b), " ".join(c["title"])))
+        if p["tags"]:
+            b.append(cursor(w - 52, h - 50, fg))
+        write(f"projects/{p['slug']}.svg", svg(w, h, "".join(b), p["title"]))
 
 
 def main():
@@ -509,8 +382,7 @@ def main():
     draw_header()
     draw_buttons()
     draw_card(stats, live)
-    draw_abilities()
-    draw_cases()
+    draw_projects()
 
 
 if __name__ == "__main__":
