@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import urllib.request
+from xml.sax.saxutils import escape
 
 # ----------------------------------------------------------------- CONFIG
 CONFIG = {
@@ -25,20 +26,20 @@ CONFIG = {
         {
             "slug": "image-gen",
             "title": "IMAGE GENERATION",
-            "desc": ["STABLE DIFFUSION + CONTROLNET WITH", "LORA FINE-TUNING AND A CLIP", "QUALITY CHECK, SERVED VIA FASTAPI."],
+            "desc": "STABLE DIFFUSION (CONTROLNET, INSTRUCTPIX2PIX, SDXL) WITH LORA FINE-TUNING AND A CLIP QUALITY GATE, SERVED AS A FASTAPI SERVICE WITH ASYNC BATCH JOBS.",
             "tags": ["SDXL", "LORA", "CLIP"],
         },
         {
             "slug": "synthetic-data",
             "title": "SYNTHETIC DATA",
-            "desc": ["GENERATES TABULAR, SIGNAL AND", "IMAGE DATA FROM PLAIN-LANGUAGE", "PROMPTS."],
+            "desc": "FULL-STACK TOOL THAT GENERATES TABULAR, SIGNAL AND IMAGE DATA FROM PROMPTS, WITH AUTOMATIC SCHEMA INFERENCE AND STATISTICAL CHECKS.",
             "tags": ["CTGAN", "REACT", "FASTAPI"],
         },
         {
-            "slug": "eeg-bci",
-            "title": "EEG BRAIN INTERFACE",
-            "desc": ["CNN/RNN MODELS THAT CLASSIFY", "BRAINWAVES FOR REAL-TIME", "MOTOR CONTROL."],
-            "tags": ["PYTORCH", "EEG", "CNN"],
+            "slug": "3dgs",
+            "title": "3D GAUSSIAN SPLATTING",
+            "desc": "DIGITAL-TWIN PIPELINE WITH A LIVE WEB VIEWER (27.75 DB PSNR ON MIP-NERF 360). SFM/VGGT ROUTING CLOSED 77% OF THE GAP TO THE ORACLE.",
+            "tags": ["GSPLAT", "COLMAP", "VGGT"],
         },
         {
             "slug": "achievements",
@@ -46,6 +47,28 @@ CONFIG = {
             "desc": ["1ST - COGNISENCE CODING CONTEST", "5TH - CODERS OF THE BLACKPEARL", "SIH - PRE-FINAL QUALIFIER"],
             "tags": [],
         },
+    ],
+    "education": ["AMRITA SCHOOL OF ENGINEERING", "B.TECH - COMPUTER & COMMUNICATION ENGINEERING", "AUG 2023 - MAY 2027"],
+    "experience": [
+        "STUDENT RESEARCHER & PROJECT DEVELOPER",
+        "AMRITA, CHENNAI  -  AUG 2023 TO NOW",
+        "LED 3 PROJECTS IN ML, DATABASES AND DISTRIBUTED SYSTEMS.",
+        "BUILT REAL-TIME DATA PIPELINES (PYTHON, MYSQL, LINUX VMS), IMPROVING PERFORMANCE MONITORING BY 40%.",
+    ],
+    "skills": {
+        "ML & AI": ["PYTHON", "PYTORCH", "TENSORFLOW", "SCIKIT-LEARN", "OPENCV", "STABLE DIFFUSION", "CONTROLNET", "LORA", "CLIP", "YOLOV8"],
+        "TOOLS & FRAMEWORKS": ["FASTAPI", "REACT", "GIT", "STREAMLIT", "ROBOFLOW"],
+    },
+    "certifications": [
+        "MATH & STATS FOUNDATIONS FOR ML",
+        "HANDS-ON DEEP LEARNING",
+        "INTRODUCTION TO OOP",
+        "NETWORKING BASICS",
+    ],
+    "publications": [
+        "HYBRID DEEP LEARNING-BASED EEG BCI FOR ACCURATE MENTAL INTENTION RECOGNITION",
+        "HYBRID DEEP LEARNING IN BINARY MENTAL INTENTION RECOGNITION AND EEG-BASED BRAIN-COMPUTER INTERFACES",
+        "SYNFORGE-CARDIO: A UNIFIED MULTIMODAL SYNTHETIC DATASET GENERATION FRAMEWORK FOR PRIVACY-PRESERVING CARDIOVASCULAR AI",
     ],
 }
 
@@ -146,6 +169,19 @@ def text(s, x, y, scale, color, anchor="start", extra=""):
     return f'<path fill="{color}" d="{text_d(s, x, y, scale, anchor)}"{extra}/>'
 
 
+def wrap(s, width):
+    lines, cur = [], ""
+    for word in s.split():
+        if cur and len(cur) + 1 + len(word) > width:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 # ------------------------------------------------------------- UI PIECES
 def box(x, y, w, h, dark=False, px=4):
     """Dialogue/menu box: thick outline, notched corners, thin inner line."""
@@ -186,6 +222,7 @@ def dither(x, y, w, h, color, step=8, opacity=0.25):
 
 
 def svg(w, h, body, title, defs=""):
+    title = escape(title, {'"': "&quot;"})
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" '
         f'shape-rendering="crispEdges" role="img" aria-label="{title}"><title>{title}</title>'
@@ -348,16 +385,16 @@ def draw_card(stats, live):
 
 
 def draw_projects():
-    w, h = 490, 230
-    for i, p in enumerate(CONFIG["projects"]):
+    w, h = 490, 270
+    for p in CONFIG["projects"]:
         dark = p["slug"] == "achievements"
         fg, sub = (W, G2) if dark else (K, G3)
         b = [box(0, 0, w, h, dark=dark)]
-        # title bar
         b.append(f'<rect x="20" y="20" width="{w - 40}" height="40" fill="{W if dark else K}"/>')
         b.append(text(p["title"], 34, 30, 3, K if dark else W))
+        lines = p["desc"] if isinstance(p["desc"], list) else wrap(p["desc"], 34)
         y = 80
-        for ln in p["desc"]:
+        for ln in lines[:5]:
             b.append(text(ln, 34, y, 2, sub))
             y += 24
         x = 34
@@ -369,6 +406,94 @@ def draw_projects():
         if p["tags"]:
             b.append(cursor(w - 52, h - 50, fg))
         write(f"projects/{p['slug']}.svg", svg(w, h, "".join(b), p["title"]))
+
+
+def bullet(x, y, color):
+    return f'<rect x="{x}" y="{y + 4}" width="6" height="6" fill="{color}"/>'
+
+
+def draw_background():
+    """Education and experience side by side."""
+    w, h = 1000, 270
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
+    b.append(box(0, 14, 400, h - 14))
+    b.append(tab("EDUCATION", 24, 0))
+    ed = CONFIG["education"]
+    y = 56
+    for i, ln in enumerate(ed):
+        for part in wrap(ln, 28):
+            b.append(text(part, 36, y, 2, K if i == 0 else G3))
+            y += 24
+        y += 10
+    x0 = 430
+    b.append(box(x0, 14, w - x0, h - 14, dark=True))
+    b.append(tab("EXPERIENCE", x0 + 24, 0, dark=False))
+    ex = CONFIG["experience"]
+    b.append(text(ex[0], x0 + 36, 56, 2, W))
+    b.append(text(ex[1], x0 + 36, 82, 2, G2))
+    y = 122
+    for item in ex[2:]:
+        for j, part in enumerate(wrap(item, 39)):
+            if j == 0:
+                b.append(bullet(x0 + 36, y, W))
+            b.append(text(part, x0 + 54, y, 2, G1))
+            y += 24
+        y += 8
+    write("background.svg", svg(w, h, "".join(b), "Education and experience: " + "; ".join(ed + ex)))
+
+
+def chips(items, x0, y0, max_x, scale=2):
+    out, x, y = [], x0, y0
+    for it in items:
+        tw = text_width(it, scale) + 20
+        if x + tw > max_x:
+            x, y = x0, y + 38
+        out.append(f'<rect x="{x}" y="{y}" width="{tw}" height="28" fill="{W}" stroke="{K}" stroke-width="3"/>')
+        out.append(text(it, x + 10, y + 7, scale, K))
+        x += tw + 10
+    return "".join(out), y + 38
+
+
+def draw_skills():
+    """Skill chips and certifications."""
+    w, h = 1000, 290
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
+    b.append(box(0, 14, 620, h - 14))
+    b.append(tab("SKILLS", 24, 0))
+    y = 52
+    for group, items in CONFIG["skills"].items():
+        b.append(text(group, 36, y, 2, G3))
+        c, y = chips(items, 36, y + 22, 590)
+        b.append(c)
+        y += 10
+    x0 = 650
+    b.append(box(x0, 14, w - x0, h - 14, dark=True))
+    b.append(tab("CERTIFICATIONS", x0 + 24, 0, dark=False))
+    y = 56
+    for cert in CONFIG["certifications"]:
+        for j, part in enumerate(wrap(cert, 22)):
+            if j == 0:
+                b.append(bullet(x0 + 36, y, W))
+            b.append(text(part, x0 + 54, y, 2, G1))
+            y += 24
+        y += 12
+    write("skills.svg", svg(w, h, "".join(b), "Skills: " + ", ".join(sum(CONFIG["skills"].values(), [])) + ". Certifications: " + ", ".join(CONFIG["certifications"])))
+
+
+def draw_publications():
+    w = 1000
+    pubs = [wrap(pub, 74) for pub in CONFIG["publications"]]
+    h = 52 + sum(len(lines) * 24 + 16 for lines in pubs) + 14
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>', box(0, 14, w, h - 14)]
+    b.append(tab("PUBLICATIONS", 24, 0))
+    y = 54
+    for i, lines in enumerate(pubs):
+        b.append(text(f"{i + 1}.", 36, y, 2, K))
+        for j, part in enumerate(lines):
+            b.append(text(part, 72, y, 2, K if j == 0 else G3))
+            y += 24
+        y += 16
+    write("publications.svg", svg(w, h, "".join(b), "Publications: " + "; ".join(CONFIG["publications"])))
 
 
 def main():
@@ -383,6 +508,9 @@ def main():
     draw_buttons()
     draw_card(stats, live)
     draw_projects()
+    draw_background()
+    draw_skills()
+    draw_publications()
 
 
 if __name__ == "__main__":

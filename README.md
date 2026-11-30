@@ -9,18 +9,27 @@
 
 <br/><br/>
 
-Computer-vision and generative-AI engineer. I build pipelines end to end, from EEG brain-computer<br/>
-interfaces to Stable Diffusion + LoRA image synthesis served over FastAPI. Final-year CCE at Amrita, Chennai.
+Final-year Computer and Communication Engineering student at Amrita School of Engineering, specialising in<br/>
+computer vision and machine learning. I design end-to-end AI pipelines, from EEG-based brain-computer interfaces<br/>
+to Stable Diffusion + LoRA image synthesis and 3D Gaussian Splatting digital twins, mostly in Python, PyTorch and FastAPI.
 
 <br/>
 
-<img src="assets/card.svg" width="100%" alt="GitHub stats: contributions this year, current and longest streak, public repos, stars and top languages. Refreshed daily."/>
+<img src="assets/background.svg" width="100%" alt="Education: B.Tech Computer and Communication Engineering, Amrita School of Engineering, Chennai, 2023 to 2027. Experience: Student Researcher and Project Developer at Amrita since 2023."/>
 
 ### Projects
 
-<a href="https://github.com/Kishore-suthersingh/Image-dataset-generator"><img src="assets/projects/image-gen.svg" width="49%" alt="Image generation"/></a>
-<a href="https://github.com/Kishore-suthersingh/Table-dataset-generator"><img src="assets/projects/synthetic-data.svg" width="49%" alt="Synthetic data"/></a>
-<a href="https://github.com/Kishore-suthersingh/open-lab-eeg"><img src="assets/projects/eeg-bci.svg" width="49%" alt="EEG brain interface"/></a>
+<a href="https://github.com/Kishore-suthersingh/Image-dataset-generator"><img src="assets/projects/image-gen.svg" width="49%" alt="Image generation pipeline"/></a>
+<a href="https://github.com/Kishore-suthersingh/Table-dataset-generator"><img src="assets/projects/synthetic-data.svg" width="49%" alt="Synthetic data generation framework"/></a>
+<a href="https://github.com/Kishore-suthersingh/3dgs-digital-twin"><img src="assets/projects/3dgs.svg" width="49%" alt="3D Gaussian Splatting digital twin and reconstruction routing"/></a>
 <img src="assets/projects/achievements.svg" width="49%" alt="Achievements: 1st Cognisence coding contest, 5th Coders of the BlackPearl, Smart India Hackathon pre-final qualifier"/>
+
+<br/><br/>
+
+<img src="assets/skills.svg" width="100%" alt="Skills: Python, PyTorch, TensorFlow, Scikit-learn, OpenCV, Stable Diffusion, ControlNet, LoRA, CLIP, YOLOv8, FastAPI, React, Git, Streamlit, Roboflow. Certifications: Math and Stats Foundations for ML, Hands-on Deep Learning, Introduction to OOP, Networking Basics."/>
+
+<img src="assets/publications.svg" width="100%" alt="Publications: Hybrid deep learning-based EEG BCI for accurate mental intention recognition; Hybrid deep learning in binary mental intention recognition and EEG-based BCIs; SynForge-Cardio, a multimodal synthetic dataset generation framework for privacy-preserving cardiovascular AI."/>
+
+<img src="assets/card.svg" width="100%" alt="GitHub stats: contributions this year, current and longest streak, public repos, stars and top languages. Refreshed daily."/>
 
 </div>
