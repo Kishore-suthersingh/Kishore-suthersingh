@@ -306,55 +306,209 @@ PLACEHOLDER = {
 
 
 # ---------------------------------------------------------------- DRAWING
-def draw_header():
-    w, h = 1000, 320
-    # black left, white right, split on a slant
-    black = "0,0 560,0 440,230 0,230"
-    white = f"560,0 {w},0 {w},230 440,230"
-    defs = (
-        f'<clipPath id="onblack"><polygon points="{black}"/></clipPath>'
-        f'<clipPath id="onwhite"><polygon points="{white}"/></clipPath>'
-        '<clipPath id="type"><rect x="0" y="0" width="1000" height="320">'
-        '<animate attributeName="width" values="0;1000;1000" keyTimes="0;.35;1" dur="7s" begin="-4s" repeatCount="indefinite"/>'
-        "</rect></clipPath>"
+import math
+import random
+
+# scene colours (soft handheld-RPG city palette)
+SKY_TOP, SKY_BOT = "#78c0f0", "#d8f0ff"
+FAR, MID, NEAR, NEAR_D = "#b4c4d8", "#8c9cb8", "#5c6680", "#454d63"
+WIN_ON, WIN_OFF = "#f8e078", "#9aa8c0"
+WALK, WALK_D, ROAD, ROAD_LINE = "#d0d0d8", "#b0b0bc", "#5a5a66", "#f0f0f0"
+GRASS, GRASS_D, LEAF, LEAF_D, TRUNK = "#88d060", "#68b048", "#48a048", "#2f7a38", "#8a5a38"
+PATH, PATH_D, BOARD, BOARD_D = "#e8d098", "#c8b070", "#f4e4b8", "#8a5a38"
+
+
+def outlined(s, x, y, scale, fg=W, outline=K, anchor="start"):
+    o = max(2, scale // 3)
+    d = text_d(s, x, y, scale, anchor)
+    shadows = "".join(
+        f'<path fill="{outline}" transform="translate({dx} {dy})" d="{d}"/>'
+        for dx, dy in ((-o, 0), (o, 0), (0, -o), (0, o), (o, o), (2 * o, 2 * o))
     )
-    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>', f'<polygon points="{black}" fill="{K}"/>']
-    b.append(f'<g clip-path="url(#onblack)">{dither(0, 0, w, 230, W, opacity=0.12)}</g>')
-    b.append(f'<g clip-path="url(#onwhite)">{dither(0, 0, w, 230, K, opacity=0.10)}</g>')
-    b.append(f'<path d="M560 0L440 230" stroke="{G2}" stroke-width="4"/>')
+    return shadows + f'<path fill="{fg}" d="{d}"/>'
 
-    # name & role: white on the black side, black on the white side
-    for clip, col, shade in (("onblack", W, G3), ("onwhite", K, G1)):
-        b.append(f'<g clip-path="url(#{clip})">'
-                 + text(CONFIG["name"], w // 2 + 6, 56, 12, shade, "middle")
-                 + text(CONFIG["name"], w // 2, 50, 12, col, "middle")
-                 + text(CONFIG["role"], w // 2, 160, 3, col, "middle")
-                 + "</g>")
 
-    # dialogue box with typewriter text
-    b.append(box(24, 236, w - 48, 72))
-    b.append(f'<g clip-path="url(#type)">{text(CONFIG["dialogue"], 56, 262, 3, K)}</g>')
-    b.append(cursor(w - 72, 266))
+def rects(cells, color):
+    """Many small rects -> one path."""
+    return f'<path fill="{color}" d="{"".join(f"M{x} {y}h{w}v{h}h-{w}z" for x, y, w, h in cells)}"/>'
+
+
+def cloud(x, y, s=4):
+    rows = ["...####.....", ".########...", "############", ".##########."]
+    return f'<path fill="{W}" d="{bitmap_path(rows, x, y, s)}"/>'
+
+
+def building(x, w, h, base, color, rng, antenna=False):
+    top = base - h
+    out = [f'<rect x="{x}" y="{top}" width="{w}" height="{h}" fill="{color}"/>',
+           f'<rect x="{x}" y="{top}" width="{w}" height="4" fill="{NEAR_D}"/>']
+    on, off = [], []
+    for wy in range(top + 12, base - 12, 16):
+        for wx in range(x + 8, x + w - 10, 12):
+            (on if rng.random() < 0.28 else off).append((wx, wy, 6, 8))
+    out.append(rects(off, WIN_OFF) + rects(on, WIN_ON))
+    if antenna:
+        ax = x + w // 2
+        out.append(f'<rect x="{ax - 1}" y="{top - 26}" width="3" height="26" fill="{NEAR_D}"/>')
+        out.append(f'<rect x="{ax - 3}" y="{top - 32}" width="7" height="7" fill="#e84848">'
+                   '<animate attributeName="opacity" values="1;1;.15;.15" dur="1.6s" repeatCount="indefinite"/></rect>')
+    return "".join(out)
+
+
+def ferris_wheel(cx, cy, r, base):
+    spokes = "".join(
+        f'<path d="M{cx} {cy}L{cx + r * math.cos(a * 0.5236):.1f} {cy + r * math.sin(a * 0.5236):.1f}" stroke="{MID}" stroke-width="2"/>'
+        for a in range(12)
+    )
+    cars = "".join(
+        f'<rect x="{cx + r * math.cos(a * 0.5236) - 5:.1f}" y="{cy + r * math.sin(a * 0.5236) - 4:.1f}" width="10" height="9" fill="{["#f08080", "#f8d070", "#80c0f0"][a % 3]}"/>'
+        for a in range(12)
+    )
+    wheel = (f'<g><circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{MID}" stroke-width="4"/>'
+             f'<circle cx="{cx}" cy="{cy}" r="{r - 12}" fill="none" stroke="{MID}" stroke-width="2"/>{spokes}{cars}'
+             f'<animateTransform attributeName="transform" type="rotate" from="0 {cx} {cy}" to="360 {cx} {cy}" dur="60s" repeatCount="indefinite"/></g>')
+    legs = f'<path d="M{cx - 44} {base}L{cx} {cy}L{cx + 44} {base}" fill="none" stroke="{NEAR}" stroke-width="6"/>'
+    hub = f'<rect x="{cx - 7}" y="{cy - 7}" width="14" height="14" fill="{NEAR_D}"/>'
+    return legs + wheel + hub
+
+
+def bridge(x0, x1, t1, t2, top, deck):
+    out = []
+    mid = (t1 + t2) / 2
+    cable = (f"M{x0} {deck - 6}Q{(x0 + t1) / 2} {deck - 20} {t1} {top + 6}"
+             f"Q{mid} {deck - 30} {t2} {top + 6}Q{(t2 + x1) / 2} {deck - 20} {x1} {deck - 40}")
+    out.append(f'<path d="{cable}" fill="none" stroke="#e05050" stroke-width="3"/>')
+    for sx in range(t1 + 12, t2, 14):
+        frac = (sx - mid) / ((t2 - t1) / 2)
+        cy = (deck - 30) + (top + 6 - (deck - 30)) * frac * frac
+        out.append(f'<rect x="{sx}" y="{cy:.0f}" width="1.5" height="{deck - cy:.0f}" fill="#e05050" opacity=".8"/>')
+    for tx in (t1, t2):
+        out.append(f'<rect x="{tx - 8}" y="{top}" width="16" height="{deck - top + 30}" fill="#c84040"/>')
+        out.append(f'<rect x="{tx - 8}" y="{top + 30}" width="16" height="6" fill="#a03030"/>')
+        out.append(f'<rect x="{tx - 8}" y="{top + 80}" width="16" height="6" fill="#a03030"/>')
+    out.append(f'<rect x="{x0}" y="{deck}" width="{x1 - x0}" height="10" fill="{NEAR}"/>')
+    out.append(f'<rect x="{x0}" y="{deck + 10}" width="{x1 - x0}" height="4" fill="{NEAR_D}"/>')
+    return "".join(out)
+
+
+def streetlight(x, base):
+    return (f'<rect x="{x}" y="{base - 46}" width="4" height="46" fill="{NEAR_D}"/>'
+            f'<rect x="{x - 6}" y="{base - 50}" width="16" height="6" fill="{NEAR_D}"/>'
+            f'<rect x="{x - 4}" y="{base - 44}" width="12" height="4" fill="{WIN_ON}"/>')
+
+
+def tree(x, base, s=4):
+    canopy = ["..####..", ".######.", "########", "########", ".######.", "..####.."]
+    shade = ["........", "........", "......##", ".....###", "...####.", "........"]
+    h = len(canopy) * s
+    return (f'<rect x="{x + 3 * s}" y="{base - 3 * s}" width="{2 * s}" height="{3 * s}" fill="{TRUNK}"/>'
+            f'<path fill="{LEAF}" d="{bitmap_path(canopy, x, base - 3 * s - h, s)}"/>'
+            f'<path fill="{LEAF_D}" d="{bitmap_path(shade, x, base - 3 * s - h, s)}"/>')
+
+
+def draw_header():
+    w, h = 1000, 500
+    base = 340
+    rng = random.Random(5)
+    defs = (f'<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{SKY_TOP}"/>'
+            f'<stop offset="1" stop-color="{SKY_BOT}"/></linearGradient>'
+            '<clipPath id="type"><rect x="0" y="0" width="1000" height="500">'
+            '<animate attributeName="width" values="0;1000;1000" keyTimes="0;.35;1" dur="7s" begin="-4s" repeatCount="indefinite"/>'
+            "</rect></clipPath>")
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>', f'<rect width="{w}" height="{base}" fill="url(#sky)"/>']
+
+    # drifting clouds
+    for i, (cx, cy, s, dur) in enumerate(((80, 40, 5, 90), (520, 70, 4, 120), (820, 30, 3, 70), (300, 110, 3, 100))):
+        b.append(f'<g opacity=".9">{cloud(cx, cy, s)}<animateTransform attributeName="transform" type="translate" '
+                 f'values="0 0;{w + 100} 0" dur="{dur}s" begin="-{i * 25}s" repeatCount="indefinite"/></g>')
+        b.append(f'<g opacity=".9">{cloud(cx - w - 100, cy, s)}<animateTransform attributeName="transform" type="translate" '
+                 f'values="0 0;{w + 100} 0" dur="{dur}s" begin="-{i * 25}s" repeatCount="indefinite"/></g>')
+
+    # far skyline
+    x = 0
+    far = []
+    while x < w:
+        bw = rng.randint(30, 70)
+        bh = rng.randint(70, 150)
+        far.append((x, base - bh, bw, bh))
+        x += bw + rng.randint(0, 6)
+    b.append(rects(far, FAR))
+
+    b.append(ferris_wheel(120, 210, 88, base))
+    b.append(bridge(730, w, 800, 945, 170, 290))
+
+    # near skyscrapers (kept low in the middle so the name stays readable)
+    for bx, bw_, bh, ant in ((220, 64, 165, True), (292, 50, 120, False), (350, 74, 145, False),
+                             (560, 66, 135, False), (634, 52, 170, True), (694, 44, 110, False)):
+        b.append(building(bx, bw_, bh, base, NEAR if bw_ % 4 else MID, rng, ant))
+
+    # sidewalk, trees, lights, road
+    b.append(f'<rect y="{base}" width="{w}" height="18" fill="{WALK}"/>')
+    b.append(rects([(xx, base, 2, 18) for xx in range(0, w, 32)], WALK_D))
+    for tx in (30, 470, 900):
+        b.append(tree(tx, base + 4))
+    for lx in range(110, w, 160):
+        b.append(streetlight(lx, base + 2))
+    b.append(f'<rect y="{base + 18}" width="{w}" height="{h - base - 18}" fill="{ROAD}"/>')
+    b.append(rects([(xx, base + 52, 28, 5) for xx in range(10, w, 60)], ROAD_LINE))
+
+    # title
+    b.append(outlined(CONFIG["name"], w // 2, 40, 10, W, K, "middle"))
+    rw = text_width(CONFIG["role"], 3) + 48
+    b.append(f'<rect x="{(w - rw) // 2}" y="126" width="{rw}" height="44" fill="{K}"/>')
+    b.append(f'<rect x="{(w - rw) // 2 + 4}" y="130" width="{rw - 8}" height="36" fill="none" stroke="{G3}" stroke-width="2"/>')
+    b.append(text(CONFIG["role"], w // 2, 138, 3, W, "middle"))
+
+    # dialogue box
+    b.append(box(32, 394, w - 64, 86))
+    b.append(f'<g clip-path="url(#type)">{text(CONFIG["dialogue"], 72, 426, 3, K)}</g>')
+    b.append(cursor(w - 84, 432))
     write("header.svg", svg(w, h, "".join(b), f"{CONFIG['name']} - {CONFIG['role']}", defs))
 
 
+def draw_sign(label, slug):
+    """Route strip with a wooden signpost, used as a section heading."""
+    w, h = 1000, 120
+    rng = random.Random(len(label))
+    b = [f'<rect width="{w}" height="{h}" fill="{GRASS}"/>']
+    tufts = [(rng.randrange(0, w, 4), rng.randrange(4, h - 8, 4), 4, 4) for _ in range(140)]
+    b.append(rects(tufts, GRASS_D))
+    b.append(f'<rect y="{h - 46}" width="{w}" height="30" fill="{PATH}"/>')
+    b.append(f'<rect y="{h - 46}" width="{w}" height="4" fill="{PATH_D}"/>')
+    b.append(f'<rect y="{h - 20}" width="{w}" height="4" fill="{PATH_D}"/>')
+    # signpost
+    tw = text_width(label, 3)
+    bx, by, bw_, bh = 40, 16, tw + 48, 52
+    b.append(f'<rect x="{bx + 24}" y="{by + bh}" width="8" height="{h - 46 - by - bh + 6}" fill="{BOARD_D}"/>')
+    b.append(f'<rect x="{bx + bw_ - 32}" y="{by + bh}" width="8" height="{h - 46 - by - bh + 6}" fill="{BOARD_D}"/>')
+    b.append(f'<rect x="{bx}" y="{by}" width="{bw_}" height="{bh}" fill="{BOARD_D}"/>')
+    b.append(f'<rect x="{bx + 4}" y="{by + 4}" width="{bw_ - 8}" height="{bh - 8}" fill="{BOARD}"/>')
+    b.append(text(label, bx + 24, by + 16, 3, K))
+    # trees along the right
+    x = bx + bw_ + 80
+    while x < w - 40:
+        b.append(tree(x, h - 44, 4))
+        x += rng.randint(70, 130)
+    write(f"signs/{slug}.svg", svg(w, h, "".join(b), label))
+
+
 def draw_buttons():
-    w, h = 230, 64
+    w, h = 230, 72
     for label in CONFIG["buttons"]:
-        body = (box(0, 0, w, h)
-                + arrow_right(24, h // 2 - 8)
-                + text(label, 52, (h - 21) // 2, 3, K))
+        body = box(0, 0, w, h) + arrow_right(26, h // 2 - 8) + text(label, 54, (h - 21) // 2, 3, K)
         write(f"btn-{label.lower()}.svg", svg(w, h, body, label))
 
 
+PAD = 48   # inner padding of every panel
+LINE = 30  # line height for scale-2 text
+
+
 def draw_card(stats, live):
-    w, h = 1000, 340
+    w, h = 1000, 440
     year = dt.date.today().year
     b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
-
-    # stats box
-    b.append(box(0, 14, 470, h - 14))
-    b.append(tab("GITHUB STATS", 24, 0))
+    b.append(box(0, 16, 470, h - 16))
+    b.append(tab("ACTIVITY", 28, 0))
     rows = [
         (f"CONTRIBUTIONS {year}", stats["year"]),
         ("CURRENT STREAK", f"{stats['current']} DAYS"),
@@ -363,48 +517,49 @@ def draw_card(stats, live):
         ("STARS", stats["stars"]),
     ]
     for i, (k, v) in enumerate(rows):
-        y = 56 + i * 52
-        b.append(text(k, 36, y, 2, G3))
-        b.append(text(str(v) if live else "---", 434, y - 4, 3, K, "end"))
-        b.append(f'<path d="M36 {y + 30}H434" stroke="{G1}" stroke-width="2" stroke-dasharray="4 4"/>')
+        y = 70 + i * 64
+        b.append(text(k, PAD, y, 2, G3))
+        b.append(text(str(v) if live else "---", 470 - PAD, y - 4, 3, K, "end"))
+        if i < len(rows) - 1:
+            b.append(f'<path d="M{PAD} {y + 38}H{470 - PAD}" stroke="{G1}" stroke-width="2" stroke-dasharray="4 4"/>')
 
-    # languages box
-    x0 = 500
-    b.append(box(x0, 14, 500, h - 14, dark=True))
-    b.append(tab("TOP LANGUAGES", x0 + 24, 0, dark=False))
+    x0 = 510
+    b.append(box(x0, 16, w - x0, h - 16, dark=True))
+    b.append(tab("TOP LANGUAGES", x0 + 28, 0, dark=False))
     for i, (name, frac) in enumerate(stats["langs"]):
-        y = 56 + i * 52
-        b.append(text(name[:18], x0 + 36, y, 2, W))
-        b.append(text(f"{round(frac * 100)}%", x0 + 464, y, 2, G2, "end"))
-        b.append(f'<rect x="{x0 + 36}" y="{y + 20}" width="428" height="12" fill="{G4}" stroke="{G3}" stroke-width="2"/>')
-        b.append(f'<rect x="{x0 + 38}" y="{y + 22}" width="{max(2, int(424 * frac))}" height="8" fill="{W}"/>')
+        y = 70 + i * 64
+        b.append(text(name[:18], x0 + PAD, y, 2, W))
+        b.append(text(f"{round(frac * 100)}%", w - PAD, y, 2, G2, "end"))
+        bw_ = w - x0 - 2 * PAD
+        b.append(f'<rect x="{x0 + PAD}" y="{y + 24}" width="{bw_}" height="12" fill="{G4}" stroke="{G3}" stroke-width="2"/>')
+        b.append(f'<rect x="{x0 + PAD + 2}" y="{y + 26}" width="{max(2, int((bw_ - 4) * frac))}" height="8" fill="{W}"/>')
 
     stamp = f"UPDATED {dt.date.today():%d %b %Y}".upper() if live else "STATS LOAD WHEN THE WORKFLOW RUNS"
-    b.append(text(stamp, 36, h - 34, 2, G2))
+    b.append(text(stamp, PAD, h - 40, 2, G2))
     write("card.svg", svg(w, h, "".join(b), f"GitHub stats: {stats['year']} contributions in {year}, {stats['current']}-day streak, top languages"))
 
 
 def draw_projects():
-    w, h = 490, 270
+    w, h = 480, 340
     for p in CONFIG["projects"]:
         dark = p["slug"] == "achievements"
         fg, sub = (W, G2) if dark else (K, G3)
         b = [box(0, 0, w, h, dark=dark)]
-        b.append(f'<rect x="20" y="20" width="{w - 40}" height="40" fill="{W if dark else K}"/>')
-        b.append(text(p["title"], 34, 30, 3, K if dark else W))
-        lines = p["desc"] if isinstance(p["desc"], list) else wrap(p["desc"], 34)
-        y = 80
+        b.append(f'<rect x="24" y="24" width="{w - 48}" height="52" fill="{W if dark else K}"/>')
+        b.append(text(p["title"], 40, 40, 3, K if dark else W))
+        lines = p["desc"] if isinstance(p["desc"], list) else wrap(p["desc"], 32)
+        y = 106
         for ln in lines[:5]:
-            b.append(text(ln, 34, y, 2, sub))
-            y += 24
-        x = 34
+            b.append(text(ln, 40, y, 2, sub))
+            y += LINE + (8 if isinstance(p["desc"], list) else 0)
+        x = 40
         for tag in p["tags"]:
-            tw = text_width(tag, 2) + 20
-            b.append(f'<rect x="{x}" y="{h - 58}" width="{tw}" height="28" fill="{W}" stroke="{K}" stroke-width="3"/>')
-            b.append(text(tag, x + 10, h - 51, 2, K))
-            x += tw + 10
+            tw = text_width(tag, 2) + 24
+            b.append(f'<rect x="{x}" y="{h - 70}" width="{tw}" height="32" fill="{W}" stroke="{K}" stroke-width="3"/>')
+            b.append(text(tag, x + 12, h - 61, 2, K))
+            x += tw + 12
         if p["tags"]:
-            b.append(cursor(w - 52, h - 50, fg))
+            b.append(cursor(w - 58, h - 60, fg))
         write(f"projects/{p['slug']}.svg", svg(w, h, "".join(b), p["title"]))
 
 
@@ -413,87 +568,93 @@ def bullet(x, y, color):
 
 
 def draw_background():
-    """Education and experience side by side."""
-    w, h = 1000, 270
+    w, h = 1000, 360
     b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
-    b.append(box(0, 14, 400, h - 14))
-    b.append(tab("EDUCATION", 24, 0))
-    ed = CONFIG["education"]
-    y = 56
-    for i, ln in enumerate(ed):
-        for part in wrap(ln, 28):
-            b.append(text(part, 36, y, 2, K if i == 0 else G3))
-            y += 24
-        y += 10
-    x0 = 430
-    b.append(box(x0, 14, w - x0, h - 14, dark=True))
-    b.append(tab("EXPERIENCE", x0 + 24, 0, dark=False))
+    b.append(box(0, 16, 400, h - 16))
+    b.append(tab("EDUCATION", 28, 0))
+    y = 72
+    for i, ln in enumerate(CONFIG["education"]):
+        for part in wrap(ln, 25):
+            b.append(text(part, PAD, y, 2, K if i == 0 else G3))
+            y += LINE
+        y += 14
+    x0 = 440
+    b.append(box(x0, 16, w - x0, h - 16, dark=True))
+    b.append(tab("EXPERIENCE", x0 + 28, 0, dark=False))
     ex = CONFIG["experience"]
-    b.append(text(ex[0], x0 + 36, 56, 2, W))
-    b.append(text(ex[1], x0 + 36, 82, 2, G2))
-    y = 122
+    b.append(text(ex[0], x0 + PAD, 72, 2, W))
+    b.append(text(ex[1], x0 + PAD, 72 + LINE, 2, G2))
+    y = 72 + 2 * LINE + 26
     for item in ex[2:]:
-        for j, part in enumerate(wrap(item, 39)):
+        for j, part in enumerate(wrap(item, 36)):
             if j == 0:
-                b.append(bullet(x0 + 36, y, W))
-            b.append(text(part, x0 + 54, y, 2, G1))
-            y += 24
-        y += 8
-    write("background.svg", svg(w, h, "".join(b), "Education and experience: " + "; ".join(ed + ex)))
+                b.append(bullet(x0 + PAD, y, W))
+            b.append(text(part, x0 + PAD + 20, y, 2, G1))
+            y += LINE
+        y += 14
+    write("background.svg", svg(w, h, "".join(b), "Education and experience: " + "; ".join(CONFIG["education"] + ex)))
 
 
 def chips(items, x0, y0, max_x, scale=2):
     out, x, y = [], x0, y0
     for it in items:
-        tw = text_width(it, scale) + 20
+        tw = text_width(it, scale) + 24
         if x + tw > max_x:
-            x, y = x0, y + 38
-        out.append(f'<rect x="{x}" y="{y}" width="{tw}" height="28" fill="{W}" stroke="{K}" stroke-width="3"/>')
-        out.append(text(it, x + 10, y + 7, scale, K))
-        x += tw + 10
-    return "".join(out), y + 38
+            x, y = x0, y + 46
+        out.append(f'<rect x="{x}" y="{y}" width="{tw}" height="32" fill="{W}" stroke="{K}" stroke-width="3"/>')
+        out.append(text(it, x + 12, y + 9, scale, K))
+        x += tw + 12
+    return "".join(out), y + 46
 
 
 def draw_skills():
-    """Skill chips and certifications."""
-    w, h = 1000, 290
-    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
-    b.append(box(0, 14, 620, h - 14))
-    b.append(tab("SKILLS", 24, 0))
-    y = 52
+    w = 1000
+    # measure the chip area first so the panel fits it
+    y = 72
     for group, items in CONFIG["skills"].items():
-        b.append(text(group, 36, y, 2, G3))
-        c, y = chips(items, 36, y + 22, 590)
+        _, y = chips(items, PAD, y + 30, 620 - PAD)
+        y += 22
+    h = max(y + 20, 380)
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>']
+    b.append(box(0, 16, 620, h - 16))
+    b.append(tab("TECH STACK", 28, 0))
+    y = 72
+    for group, items in CONFIG["skills"].items():
+        b.append(text(group, PAD, y, 2, G3))
+        c, y = chips(items, PAD, y + 30, 620 - PAD)
         b.append(c)
-        y += 10
-    x0 = 650
-    b.append(box(x0, 14, w - x0, h - 14, dark=True))
-    b.append(tab("CERTIFICATIONS", x0 + 24, 0, dark=False))
-    y = 56
+        y += 22
+    x0 = 660
+    b.append(box(x0, 16, w - x0, h - 16, dark=True))
+    b.append(tab("CERTIFICATIONS", x0 + 28, 0, dark=False))
+    y = 72
     for cert in CONFIG["certifications"]:
-        for j, part in enumerate(wrap(cert, 22)):
+        for j, part in enumerate(wrap(cert, 19)):
             if j == 0:
-                b.append(bullet(x0 + 36, y, W))
-            b.append(text(part, x0 + 54, y, 2, G1))
-            y += 24
-        y += 12
+                b.append(bullet(x0 + PAD - 8, y, W))
+            b.append(text(part, x0 + PAD + 12, y, 2, G1))
+            y += LINE
+        y += 16
     write("skills.svg", svg(w, h, "".join(b), "Skills: " + ", ".join(sum(CONFIG["skills"].values(), [])) + ". Certifications: " + ", ".join(CONFIG["certifications"])))
 
 
 def draw_publications():
     w = 1000
-    pubs = [wrap(pub, 74) for pub in CONFIG["publications"]]
-    h = 52 + sum(len(lines) * 24 + 16 for lines in pubs) + 14
-    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>', box(0, 14, w, h - 14)]
-    b.append(tab("PUBLICATIONS", 24, 0))
-    y = 54
+    pubs = [wrap(pub, 70) for pub in CONFIG["publications"]]
+    h = 60 + sum(len(lines) * LINE + 26 for lines in pubs) + 24
+    b = [f'<rect width="{w}" height="{h}" fill="{W}"/>', box(0, 0, w, h)]
+    y = 52
     for i, lines in enumerate(pubs):
-        b.append(text(f"{i + 1}.", 36, y, 2, K))
+        b.append(text(f"{i + 1}.", PAD, y, 2, K))
         for j, part in enumerate(lines):
-            b.append(text(part, 72, y, 2, K if j == 0 else G3))
-            y += 24
-        y += 16
+            b.append(text(part, PAD + 40, y, 2, K if j == 0 else G3))
+            y += LINE
+        y += 26
     write("publications.svg", svg(w, h, "".join(b), "Publications: " + "; ".join(CONFIG["publications"])))
+
+
+SECTIONS = [("ABOUT ME", "about"), ("PROJECTS", "projects"), ("SKILLS", "skills"),
+            ("PUBLICATIONS", "publications"), ("GITHUB STATS", "stats")]
 
 
 def main():
@@ -506,11 +667,13 @@ def main():
             print("stats fetch failed, using placeholders:", e)
     draw_header()
     draw_buttons()
-    draw_card(stats, live)
-    draw_projects()
+    for label, slug in SECTIONS:
+        draw_sign(label, slug)
     draw_background()
+    draw_projects()
     draw_skills()
     draw_publications()
+    draw_card(stats, live)
 
 
 if __name__ == "__main__":
